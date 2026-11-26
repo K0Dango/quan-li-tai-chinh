@@ -1,0 +1,72 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+
+  workspaces       WorkspaceMember[]
+  transactions     Transaction[]
+}
+
+model Workspace {
+  id        Int      @id @default(autoincrement())
+  name      String   
+  type      String   
+  createdAt DateTime @default(now())
+
+  members      WorkspaceMember[]
+  transactions Transaction[]
+  categories   Category[]
+}
+
+model WorkspaceMember {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  workspaceId Int
+  role        String   @default("MEMBER") 
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+}
+
+model Transaction {
+  id          Int      @id @default(autoincrement())
+  workspaceId Int
+  userId      Int      
+  amount      Float    
+  type        String   
+  categoryId  Int   
+  description String?  
+  date        DateTime @default(now())
+  createdAt   DateTime @default(now()) 
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category    Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+}
+
+model Category {
+  id          Int        @id @default(autoincrement())
+  workspaceId Int
+  name        String
+  type        String     
+  parentId    Int?       
+  createdAt   DateTime   @default(now())
+
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  parent      Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children    Category[] @relation("CategoryTree")
+  transactions  Transaction[]
+}
