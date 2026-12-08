@@ -1,8 +1,10 @@
 import axiosClient from './axiosClient';
 
 export const categoryApi = {
-    getByWorkspace: (workspaceId, type) =>
+    getCategory: (workspaceId, type) =>
         axiosClient.get(`/categories/workspace/${workspaceId}`, {
-            params: type ? { type } : undefined,
+            params: type ? { type } : {},
         }),
+    create: (payload) => axiosClient.post('categories/create'),
 };
+

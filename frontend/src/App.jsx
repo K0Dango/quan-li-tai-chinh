@@ -4,12 +4,18 @@ import { WorkspaceProvider } from './context/WorkspaceContext';
 import WorkspaceSelector from './components/WorkspaceSelector';
 import TransactionList from './components/TransactionList';
 import TransactionForm from './components/TransactionForm';
+import CategoryManager from './components/CategoryManager';
 
 export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
+  const [categoryRefreshKey, setCategoryRefreshKey] = useState(0)
 
   const handleTransactionCreated = () => {
     setRefreshKey((prev) => prev + 1);
+  };
+
+  const handleCategoryChanged = () => {
+    setCategoryRefreshKey((prev) => prev + 1);
   };
 
   return (
@@ -18,7 +24,11 @@ export default function App() {
         <h1 className="text-2xl font-bold">Quản lý tài chính</h1>
         <WorkspaceSelector />
         <TransactionList refreshKey={refreshKey} />
-        <TransactionForm onCreated={handleTransactionCreated} />
+        <TransactionForm
+          onCreated={handleTransactionCreated}
+          categoryRefreshKey={categoryRefreshKey}
+        />
+        <CategoryManager onCategoryChange={handleCategoryChanged} />
       </main>
     </WorkspaceProvider>
   );

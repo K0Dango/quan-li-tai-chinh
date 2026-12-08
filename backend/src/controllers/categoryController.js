@@ -1,5 +1,5 @@
 const prisma = require('../prismaClient');
-const { parsePositiveInt  } = require('../utils/validators');
+const { parsePositiveInt } = require('../utils/validators');
 
 const getWorkspaceCategories = async (req, res) => {
     try {
@@ -10,12 +10,10 @@ const getWorkspaceCategories = async (req, res) => {
         const categories = await prisma.category.findMany({
             where: {
                 workspaceId: numericWorkspaceId,
-                parent: null,
             },
             include: {
-                children: {
-                    orderBy: { id: 'asc' },
-                },
+                parent: true,
+                children: true,
             },
             orderBy: { id: 'asc' },
         });
@@ -43,7 +41,7 @@ const createCategory = async (req, res) => {
         let numericParentId = null;
 
         if (parentId !== undefined && parentId !== null && parentId !== '') {
-            numericParentId = parsePositiveInt( parentId);
+            numericParentId = parsePositiveInt(parentId);
             const parentCategory = await prisma.category.findUnique({
                 where: {
                     id: numericParentId,
