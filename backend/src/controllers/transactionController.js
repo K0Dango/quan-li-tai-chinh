@@ -15,17 +15,35 @@ function parseTransactionDate(dateInput) {
     const normalized = str.includes(' ') && !str.includes('T') ? str.replace(' ', 'T') : str;
     const parsed = new Date(normalized);
 
-    // if (Number.isNaN(parsed.getTime())){
-    //     return null;
-    // }
-
-    // return parsed;
     return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
+function parseAmount(value) {
+    if (
+        value === undefined || value === null || value === '' || typeof value === 'boolean'
+    ) {
+        return null;
+    }
+
+    const amount = Number(value);
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+        return null;
+    }
+
+    if (!/^\d+(\.\d{1,2})?$/.test(String(value).trim())) {
+        return null;
+    }
+
+    return String(value).trim();
+}
+
 const transactionInclude = {
-    user: {
-        select: { id: true, name: true, email: true },
+    createdBy: {
+        select: { id: true, name: true, email: true }
+    },
+    paidBy: {
+        select: { id: true, name: true, email: true }
     },
     workspace: {
         select: { id: true, name: true, type: true },
@@ -42,15 +60,16 @@ const transactionInclude = {
     },
 };
 
+
 const createTransaction = async (req, res) => {
     try {
-        const { workspaceId, userId, type, amount, categoryId, description, date } = req.body;
-        const numericWorkspaceId = parsePositiveInt(workspaceId);
-        const numericUserId = parsePositiveInt(userId);
+        const userId = req.user.id;
+        const workspaceId = req.workspace.id;
+        const { type, amount, categoryId, description, date } = req.body;
         const numericCategoryId = parsePositiveInt(categoryId);
-        const numericAmount = parsePositiveInt(amount);
+        const numericAmount = parseAmount(amount);
 
-        if (!numericWorkspaceId || !numericUserId || !type || !numericAmount) {
+        if (!numericCategoryId || !type || !numericAmount) {
             return res.status(400).json({
                 error: 'Chưa nhập đủ thông tin!',
             })
@@ -58,41 +77,28 @@ const createTransaction = async (req, res) => {
 
         if (!['INCOME', 'EXPENSE'].includes(type)) {
             return res.status(400).json({
-                error: 'Kiểu dữ liệu không hợp lý!',
+                error: 'Loại giao dịch không hợp lệ!',
             })
         }
 
-        if (Number.isNaN(numericAmount) || numericAmount <= 0) {
+        if (!numericAmount) {
             return res.status(400).json({
                 error: 'Số tiền phải là số lớn hơn 0!',
             })
-        }
-
-        const member = await prisma.workspaceMember.findFirst({
-            where: {
-                workspaceId: numericWorkspaceId,
-                userId: numericUserId,
-            },
-        });
-
-        if (!member) {
-            return res.status(400).json({
-                error: 'Người dùng không thuộc danh sách này hoặc không gian không tồn tại!',
-            });
         }
 
         const parsedDate = parseTransactionDate(date);
         console.log(parsedDate)
         if (!parsedDate) {
             return res.status(400).json({
-                error: 'Định dạng date không hợp lệ! Dùng YYYY-MM-DD hoặc YYYY-MM-DDTHH:mm',
+                error: 'Định dạng date không hợp lệ!',
             })
         }
 
         const category = await prisma.category.findUnique({
             where: { id: numericCategoryId }
-        })
-        if (!category || category.workspaceId !== numericWorkspaceId) {
+        });
+        if (!category || category.workspaceId !== workspaceId) {
             return res.status(400).json({ error: 'Danh mục không tồn tại trong workspace này!' });
         }
         if (category.type !== type) {
@@ -103,8 +109,9 @@ const createTransaction = async (req, res) => {
 
         const newTransaction = await prisma.transaction.create({
             data: {
-                workspaceId: numericWorkspaceId,
-                userId: numericUserId,
+                workspaceId: workspaceId,
+                createdById: userId,
+                paidById: userId,
                 type,
                 amount: numericAmount,
                 categoryId: numericCategoryId,
@@ -126,20 +133,13 @@ const createTransaction = async (req, res) => {
 
 const getWorkspaceTransactions = async (req, res) => {
     try {
-        const numericWorkspaceId = parsePositiveInt(req.params.workspaceId);
+        const workspaceId = req.workspace.id;
 
         const transactions = await prisma.transaction.findMany({
             where: {
-                workspaceId: numericWorkspaceId,
+                workspaceId: workspaceId,
             },
-            include: {
-                user: {
-                    select: { id: true, name: true, email: true },
-                },
-                category: {
-                    select: { id: true, name: true }
-                }
-            },
+            include: transactionInclude,
             orderBy: {
                 date: 'desc',
             },
@@ -149,7 +149,7 @@ const getWorkspaceTransactions = async (req, res) => {
         let totalExpense = 0;
 
         for (const trans of transactions) {
-            const value = parsePositiveInt(trans.amount);
+            const value = Number(trans.amount);
             if (trans.type === 'INCOME') {
                 totalIncome += value;
             } else if (trans.type === 'EXPENSE') {
@@ -175,37 +175,37 @@ const getWorkspaceTransactions = async (req, res) => {
 
 const updateTransaction = async (req, res) => {
     try {
-        const { id } = req.params;
-        const numericId = parsePositiveInt(id);
+        const existing = req.transaction;
+        const numericId = existing.id;
         const { type, amount, categoryId, description, date } = req.body;
-        const numericCategoryId = parsePositiveInt(categoryId);
 
-
-        const existing = await prisma.transaction.findUnique({
-            where: { id: numericId },
-        })
-
-        if (!existing) {
-            return res.status(400).json({ error: 'Không tìm thấy giao dịch!' });
-        }
         const updateData = {};
 
+        const targetType = type !== undefined ? type: existing.type;
         if (type !== undefined) {
             if (!['INCOME', 'EXPENSE'].includes(type)) {
-                return res.status(400).json({ error: 'Loại chi tiêu không hợp lệ!' });
+                return res.status(400).json({ error: 'Loại giao dịch không hợp lệ!' });
             }
             updateData.type = type;
         }
 
         if (amount !== undefined) {
-            const numericAmount = parsePositiveInt(amount);
-            if (Number.isNaN(numericAmount) || numericAmount <= 0) {
+            const numericAmount = parseAmount(amount);
+            if (!numericAmount) {
                 return res.status(400).json({ error: 'Số tiền phải là số lớn hơn 0!', });
             }
             updateData.amount = numericAmount;
         }
 
         if (categoryId !== undefined) {
+            const numericCategoryId = parsePositiveInt(categoryId);
+
+            if (!numericCategoryId) {
+                return res.status(400).json({
+                    error: 'Category ID không hợp lệ!',
+                });
+            }
+
             const category = await prisma.category.findUnique({
                 where: { id: numericCategoryId },
             })
@@ -219,6 +219,18 @@ const updateTransaction = async (req, res) => {
                 });
             }
             updateData.categoryId = numericCategoryId;
+        } else if (type !== undefined && type !== existing.type) {
+            const existingCategory = await prisma.category.findUnique({
+                where: {
+                    id: existing.categoryId,
+                },
+            });
+
+            if (!existingCategory || existingCategory.type !== targetType) {
+                return res.status(400).json({
+                    error: 'Bạn cần chọn danh mục phù hợp với loại giao dịch mới!',
+                });
+            }
         }
 
         if (description !== undefined) { updateData.description = description }
@@ -249,14 +261,9 @@ const updateTransaction = async (req, res) => {
 
 const deleteTransaction = async (req, res) => {
     try {
-        const numericId = parsePositiveInt(req.params.id);
+        const existing = req.transaction;
+        const numericId = existing.id;
 
-        const existing = await prisma.transaction.findUnique({
-            where: { id: numericId },
-        });
-        if (!existing) {
-            return res.status(400).json({ error: "Giao dịch không tồn tại!" })
-        }
 
         await prisma.transaction.delete({ where: { id: numericId } });
 

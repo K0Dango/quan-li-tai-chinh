@@ -1,6 +1,6 @@
 import axiosClient from "./axiosClient";
 
 export const workspaceApi = {
-    getAll: (userId) => axiosClient.get(`/workspaces/user/${userId}`),
+    getAll: () => axiosClient.get(`/workspaces`),
     create: (payload) => axiosClient.post('/workspaces/create', payload),
 }

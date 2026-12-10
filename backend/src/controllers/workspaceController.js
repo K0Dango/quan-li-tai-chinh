@@ -31,21 +31,29 @@ const DEFAULT_CATEGORIES = [
 
 const createWorkspace = async (req, res) => {
     try {
-        const { name, type, userId } = req.body;
-        const numericUserId = parsePositiveInt(userId);
-        console.log(numericUserId);
+        const { name, type } = req.body;
+        const userId = req.user.id;
+        console.log(userId);
         const normalizedName = typeof name === 'string' ? name.trim() : '';
         const normalizedType = typeof type === 'string' ? type.trim() : '';
 
-        if (!normalizedName || !normalizedType || !numericUserId) {
+        if (!normalizedName || !normalizedType || !userId) {
             return res.status(400).json({
-                error: 'name, type và userId là bắt buộc!',
+                error: 'Tên và loại là bắt buộc!',
+            });
+        }
+
+        const validTypes = ['PERSONAL', 'GROUP', 'BUSINESS'];
+
+        if (!validTypes.includes(normalizedType)) {
+            return res.status(400).json({
+                message: 'Loại Workspace không hợp lệ!'
             });
         }
 
         const result = await prisma.$transaction(async (tx) => {
             const user = await tx.user.findUnique({
-                where: { id: numericUserId },
+                where: { id: userId },
             });
 
             if (!user) {
@@ -58,7 +66,7 @@ const createWorkspace = async (req, res) => {
                     type: normalizedType || 'PERSONAL',
                     members: {
                         create: {
-                            userId: numericUserId,
+                            userId: userId,
                             role: 'OWNER',
                         },
                     },
@@ -104,24 +112,25 @@ const createWorkspace = async (req, res) => {
         }
 
 
-        res.status(201).json({
+        return res.status(201).json({
             message: 'Tạo workspace thành công!',
             workspace: result.newWorkspace,
         });
     } catch (error) {
         console.error(error);
-        res.status(500).json({ error: 'Lỗi server' });
+        return res.status(500).json({ error: 'Lỗi server' });
     }
 }
 
 const getUserWorkspaces = async (req, res) => {
     try {
-        const numericUserId = parsePositiveInt(req.params.userId)
+        const userId = req.user.id;
+
         const workspaces = await prisma.workspace.findMany({
             where: {
                 members: {
                     some: {
-                        userId: numericUserId,
+                        userId: userId,
                     },
                 },
             },
@@ -134,11 +143,14 @@ const getUserWorkspaces = async (req, res) => {
                     },
                 },
             },
-        })
-        res.status(200).json({ workspaces });
+            orderBy: {
+                createdAt: 'desc'
+            }
+        });
+        return res.status(200).json({ workspaces });
     } catch (error) {
         console.error(error);
-        res.status(500).json({ error: 'Lỗi khi server lấy workspace' });
+        return res.status(500).json({ error: 'Lỗi khi server lấy workspace' });
     }
 };
 

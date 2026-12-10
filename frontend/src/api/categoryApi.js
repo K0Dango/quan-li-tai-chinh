@@ -5,6 +5,6 @@ export const categoryApi = {
         axiosClient.get(`/categories/workspace/${workspaceId}`, {
             params: type ? { type } : {},
         }),
-    create: (payload) => axiosClient.post('categories/create'),
+    create: (payload) => axiosClient.post('categories/create', payload),
 };
 

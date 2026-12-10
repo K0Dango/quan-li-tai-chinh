@@ -7,6 +7,23 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum WorkspaceType {
+  PERSONAL
+  GROUP
+  BUSINESS
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
 model User {
   id        Int      @id @default(autoincrement())
   name      String
@@ -14,15 +31,16 @@ model User {
   password  String
   createdAt DateTime @default(now())
 
-  workspaces       WorkspaceMember[]
-  transactions     Transaction[]
+  members             WorkspaceMember[]
+  createdTransactions Transaction[]     @relation("TransactionCreator")
+  paidTransactions    Transaction[]     @relation("TransactionPayer")
 }
 
 model Workspace {
-  id        Int      @id @default(autoincrement())
-  name      String   
-  type      String   
-  createdAt DateTime @default(now())
+  id        Int           @id @default(autoincrement())
+  name      String
+  type      WorkspaceType @default(PERSONAL)
+  createdAt DateTime      @default(now())
 
   members      WorkspaceMember[]
   transactions Transaction[]
@@ -30,43 +48,56 @@ model Workspace {
 }
 
 model WorkspaceMember {
-  id          Int      @id @default(autoincrement())
+  id          Int    @id @default(autoincrement())
   userId      Int
   workspaceId Int
-  role        String   @default("MEMBER") 
+  role        String @default("MEMBER")
 
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([userId, workspaceId])
+  @@index([workspaceId])
 }
 
 model Transaction {
-  id          Int      @id @default(autoincrement())
+  id          Int             @id @default(autoincrement())
   workspaceId Int
-  userId      Int      
-  amount      Float    
-  type        String   
-  categoryId  Int   
-  description String?  
-  date        DateTime @default(now())
-  createdAt   DateTime @default(now()) 
+  createdById Int             @map("userId")
+  paidById    Int?
+  amount      Decimal         @db.Decimal(15, 2)
+  type        TransactionType
+  categoryId  Int
+  description String?         @db.Text
+  date        DateTime        @default(now())
+  createdAt   DateTime        @default(now())
 
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  category    Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User      @relation("TransactionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  paidBy    User?     @relation("TransactionPayer", fields: [paidById], references: [id], onDelete: SetNull)
+  category  Category  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, date])
+  @@index([createdById])
+  @@index([paidById])
+  @@index([categoryId])
 }
 
 model Category {
-  id          Int        @id @default(autoincrement())
+  id          Int             @id @default(autoincrement())
   workspaceId Int
   name        String
-  type        String     
-  parentId    Int?       
-  createdAt   DateTime   @default(now())
+  type        TransactionType
+  parentId    Int?
+  createdAt   DateTime        @default(now())
 
-  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  parent      Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Cascade)
-  children    Category[] @relation("CategoryTree")
-  transactions  Transaction[]
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children Category[] @relation("CategoryTree")
+
+  transactions Transaction[]
+
+  @@index([workspaceId, type])
+  @@index([parentId])
 }

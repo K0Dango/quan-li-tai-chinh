@@ -4,13 +4,26 @@ const router = express.Router();
 const {
     getWorkspaceTransactions,
     createTransaction,
+    updateTransaction,
     deleteTransaction,
 } = require('../controllers/transactionController');
 
-router.post('/create', createTransaction);
+const authenticateToken = require('../middlewares/authMiddleware');
 
-router.get('/workspace/:workspaceId', getWorkspaceTransactions);
+const {
+    requireWorkspaceMember,
+ } = require('../middlewares/workspaceMiddleware');
 
-router.delete('/delete/:id', deleteTransaction)
+const {
+    requireTransactionWorkspaceMember,
+} = require('../middlewares/transactionMiddleware');
+
+router.post('/create',authenticateToken, requireWorkspaceMember, createTransaction);
+
+router.get('/workspace/:workspaceId', authenticateToken, requireWorkspaceMember, getWorkspaceTransactions);
+
+router.put('/update/:id', authenticateToken, requireTransactionWorkspaceMember, updateTransaction);
+
+router.delete('/delete/:id', authenticateToken, requireTransactionWorkspaceMember, deleteTransaction);
 
 module.exports = router;

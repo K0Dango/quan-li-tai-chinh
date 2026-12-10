@@ -41,7 +41,7 @@ export default function CategoryManager({ onCategoryChange }) {
     }, [type, activeWorkspaceId]);
 
     const parentCandidates = categories.filter(
-        (cat) => { cat.type === type && !cat.parentId }
+        (cat) => cat.type === type && !cat.parentId
     );
 
     const handleCreate = async (e) => {
