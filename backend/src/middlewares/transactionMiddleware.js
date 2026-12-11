@@ -31,6 +31,16 @@ async function requireTransactionWorkspaceMember(req, res, next) {
             });
         }
 
+        const isOwnerOrAdmin = member.role === 'OWNER' || member.role === 'ADMIN';
+
+        const isCreator = transaction.createdById === req.user.id;
+
+        if (!isOwnerOrAdmin && !isCreator) {
+            return res.status(403).json({
+                error: 'Bạn không có quyền chỉnh sửa giao dịch này!',
+            });
+        }
+
         req.transaction = transaction;
         req.workspace = {
             id: transaction.workspaceId,

@@ -3,13 +3,10 @@ const { parsePositiveInt } = require('../utils/validators');
 
 const getWorkspaceCategories = async (req, res) => {
     try {
-        const numericWorkspaceId = parsePositiveInt(req.params.workspaceId);
-        if (!numericWorkspaceId) {
-            return res.status(400).json({ error: 'Mã không gian làm việc không đúng' });
-        }
+        const workspaceId = req.workspace.id;
         const categories = await prisma.category.findMany({
             where: {
-                workspaceId: numericWorkspaceId,
+                workspaceId: workspaceId,
             },
             include: {
                 parent: true,
@@ -26,9 +23,11 @@ const getWorkspaceCategories = async (req, res) => {
 
 const createCategory = async (req, res) => {
     try {
-        const { workspaceId, name, type, parentId } = req.body;
-        const numericWorkspaceId = parsePositiveInt(workspaceId);
-        if (!numericWorkspaceId || !name || !type) {
+        const workspaceId = req.workspace.id;
+        const { name, type, parentId } = req.body;
+        const categoryName = typeof name === 'string' ? name.trim() : '';
+
+        if (!categoryName || !type) {
             return res.status(400).json({
                 error: 'Chưa nhập đủ thông tin!',
             });
@@ -42,25 +41,25 @@ const createCategory = async (req, res) => {
 
         if (parentId !== undefined && parentId !== null && parentId !== '') {
             numericParentId = parsePositiveInt(parentId);
+
+            if (!numericParentId) {
+                return res.status(400).json({
+                    error: 'Category ID cha không hợp lệ!',
+                });
+            }
             const parentCategory = await prisma.category.findUnique({
                 where: {
                     id: numericParentId,
                 },
             });
 
-            if (!parentCategory) {
+            if (!parentCategory || parentCategory.workspaceId !== workspaceId) {
                 return res.status(400).json({ error: 'Danh mục cha không tồn tại!' });
-            }
-
-            if (parentCategory.workspaceId !== Number(workspaceId)) {
-                return res.status(400).json({
-                    error: 'Danh mục cha không thuộc workspace này!',
-                });
             }
 
             if (parentCategory.type !== type) {
                 return res.status(400).json({
-                    error: 'Danh mục con phải cùng loại (INCOME/EXPENSE) với danh mục cha!',
+                    error: 'Danh mục con phải cùng loại với danh mục cha!',
                 });
             }
 
@@ -74,8 +73,8 @@ const createCategory = async (req, res) => {
 
         const newCategory = await prisma.category.create({
             data: {
-                workspaceId: Number(workspaceId),
-                name: name,
+                workspaceId: workspaceId,
+                name: categoryName,
                 type: type,
                 parentId: numericParentId,
             },
@@ -97,23 +96,15 @@ const createCategory = async (req, res) => {
 
 const updateCategory = async (req, res) => {
     try {
-        const numericId = parsePositiveInt(req.params.id);
+        const existing = req.category;
         const { name } = req.body;
 
         if (!name || !String(name).trim()) {
             return res.status(400).json({ error: 'Tên danh mục không được để trống!' });
         }
 
-        const existing = await prisma.category.findUnique({
-            where: { id: numericId },
-        });
-
-        if (!existing) {
-            return res.status(404).json({ error: 'Không tìm thấy danh mục!' });
-        }
-
         const updated = await prisma.category.update({
-            where: { id: numericId },
+            where: { id: existing.id },
             data: { name: String(name).trim() },
             include: {
                 parent: { select: { id: true, name: true } },
@@ -133,24 +124,39 @@ const updateCategory = async (req, res) => {
 
 const deleteCategory = async (req, res) => {
     try {
-        const numericId = parsePositiveInt(req.params.id);
+        const existing = req.category;
 
-        const existing = await prisma.category.findUnique({
-            where: { id: numericId },
-            include: { children: true },
+        const childCount = await prisma.category.count({
+            where: {
+                parentId: existing.id,
+            },
         });
 
-        if (!existing) {
-            return res.status(404).json({ error: 'Không tìm thấy danh mục!' });
+        if (childCount > 0) {
+            return res.status(400).json({
+                error: 'Không thể xóa danh mục đang có danh mục con!',
+            });
+        }
+
+        const transactionCount = await prisma.transaction.count({
+            where: {
+                categoryId: existing.id,
+            },
+        });
+
+        if (transactionCount > 0) {
+            return res.status(400).json({
+                error: 'Không thể xóa danh mục đang được sử dụng trong giao dịch!',
+            });
         }
 
         await prisma.category.delete({
-            where: { id: numericId },
+            where: { id: existing.id },
         });
 
         res.status(200).json({
             message: 'Xóa danh mục thành công!',
-            deletedId: numericId,
+            deletedId: existing.id,
         });
     } catch (error) {
         console.error(error);
