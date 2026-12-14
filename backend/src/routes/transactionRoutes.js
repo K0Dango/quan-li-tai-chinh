@@ -18,12 +18,16 @@ const {
     requireTransactionWorkspaceMember,
 } = require('../middlewares/transactionMiddleware');
 
+const {
+    requireWorkspaceRoles,
+} = require('../middlewares/workspaceRoleMiddleware')
+
 router.post('/create',authenticateToken, requireWorkspaceMember, createTransaction);
 
 router.get('/workspace/:workspaceId', authenticateToken, requireWorkspaceMember, getWorkspaceTransactions);
 
-router.put('/update/:id', authenticateToken, requireTransactionWorkspaceMember, updateTransaction);
+router.put('/update/:id', authenticateToken, requireTransactionWorkspaceMember, requireWorkspaceRoles('OWNER', 'ADMIN'), updateTransaction);
 
-router.delete('/delete/:id', authenticateToken, requireTransactionWorkspaceMember, deleteTransaction);
+router.delete('/delete/:id', authenticateToken, requireTransactionWorkspaceMember, requireWorkspaceRoles('OWNER', 'ADMIN'), deleteTransaction);
 
 module.exports = router;

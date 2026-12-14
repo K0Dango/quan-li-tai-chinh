@@ -12,19 +12,7 @@ async function checkWorkspaceMember(workspaceId, userId) {
     return member;
 }
 
-async function checkWorkspacePermission(
-    workspaceId, userId, allowedRoles = []
-) {
-    const member = await checkWorkspaceMember(workspaceId, userId);
-
-    if (!member) {
-        return false;
-    }
-
-    return allowedRoles.includes(member.role);
-}
 
 module.exports = {
     checkWorkspaceMember,
-    checkWorkspacePermission,
 };

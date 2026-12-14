@@ -69,7 +69,7 @@ const createTransaction = async (req, res) => {
         const numericCategoryId = parsePositiveInt(categoryId);
         const numericAmount = parseAmount(amount);
 
-        if (!numericCategoryId || !type || !numericAmount) {
+        if (!numericCategoryId || !type) {
             return res.status(400).json({
                 error: 'Chưa nhập đủ thông tin!',
             })
@@ -88,7 +88,6 @@ const createTransaction = async (req, res) => {
         }
 
         const parsedDate = parseTransactionDate(date);
-        console.log(parsedDate)
         if (!parsedDate) {
             return res.status(400).json({
                 error: 'Định dạng date không hợp lệ!',
@@ -175,13 +174,12 @@ const getWorkspaceTransactions = async (req, res) => {
 
 const updateTransaction = async (req, res) => {
     try {
-        const existing = req.transaction;
-        const numericId = existing.id;
+        const transaction = req.transaction;
         const { type, amount, categoryId, description, date } = req.body;
 
         const updateData = {};
 
-        const targetType = type !== undefined ? type: existing.type;
+        const targetType = type !== undefined ? type: transaction.type;
         if (type !== undefined) {
             if (!['INCOME', 'EXPENSE'].includes(type)) {
                 return res.status(400).json({ error: 'Loại giao dịch không hợp lệ!' });
@@ -210,7 +208,7 @@ const updateTransaction = async (req, res) => {
                 where: { id: numericCategoryId },
             })
 
-            if (!category || category.workspaceId !== existing.workspaceId) {
+            if (!category || category.workspaceId !== transaction.workspaceId) {
                 return res.status(400).json({ error: 'Danh mục không tồn tại!' });
             }
             if (category.type !== targetType) {
@@ -219,14 +217,14 @@ const updateTransaction = async (req, res) => {
                 });
             }
             updateData.categoryId = numericCategoryId;
-        } else if (type !== undefined && type !== existing.type) {
-            const existingCategory = await prisma.category.findUnique({
+        } else if (type !== undefined && type !== transaction.type) {
+            const transactionCategory = await prisma.category.findUnique({
                 where: {
-                    id: existing.categoryId,
+                    id: transaction.categoryId,
                 },
             });
 
-            if (!existingCategory || existingCategory.type !== targetType) {
+            if (!transactionCategory || transactionCategory.type !== targetType) {
                 return res.status(400).json({
                     error: 'Bạn cần chọn danh mục phù hợp với loại giao dịch mới!',
                 });
@@ -244,7 +242,7 @@ const updateTransaction = async (req, res) => {
         }
 
         const updatedTransaction = await prisma.transaction.update({
-            where: { id: numericId },
+            where: { id: transaction.id },
             data: updateData,
             include: transactionInclude,
         })
@@ -261,15 +259,13 @@ const updateTransaction = async (req, res) => {
 
 const deleteTransaction = async (req, res) => {
     try {
-        const existing = req.transaction;
-        const numericId = existing.id;
+        const transaction = req.transaction;
 
-
-        await prisma.transaction.delete({ where: { id: numericId } });
+        await prisma.transaction.delete({ where: { id: transaction.id } });
 
         res.status(200).json({
             message: 'Xóa giao dịch thành công!',
-            deletedId: numericId,
+            deletedId: transaction.id,
         });
     } catch (error) {
         console.error(error);
