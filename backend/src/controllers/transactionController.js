@@ -1,42 +1,5 @@
 const prisma = require('../prismaClient')
-const { parsePositiveInt } = require('../utils/validators')
-
-function parseTransactionDate(dateInput) {
-    if (!dateInput) {
-        return new Date();
-    }
-
-    const str = String(dateInput).trim();
-
-    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
-        return new Date(`${str}T00:00:00.000`)
-    }
-
-    const normalized = str.includes(' ') && !str.includes('T') ? str.replace(' ', 'T') : str;
-    const parsed = new Date(normalized);
-
-    return Number.isNaN(parsed.getTime()) ? null : parsed
-}
-
-function parseAmount(value) {
-    if (
-        value === undefined || value === null || value === '' || typeof value === 'boolean'
-    ) {
-        return null;
-    }
-
-    const amount = Number(value);
-
-    if (!Number.isFinite(amount) || amount <= 0) {
-        return null;
-    }
-
-    if (!/^\d+(\.\d{1,2})?$/.test(String(value).trim())) {
-        return null;
-    }
-
-    return String(value).trim();
-}
+const { parsePositiveInt, parseTransactionDate, parseAmount } = require('../utils/validators')
 
 const transactionInclude = {
     createdBy: {
@@ -173,6 +136,13 @@ const getWorkspaceTransactions = async (req, res) => {
 };
 
 const updateTransaction = async (req, res) => {
+
+    if (req.workspace.type !== 'PERSONAL') {
+        return res.status(403).json({
+            error: 'Workspace này không cho sửa/xóa trực tiếp, vui lòng gửi yêu cầu!',
+        });
+    }
+
     try {
         const transaction = req.transaction;
         const { type, amount, categoryId, description, date } = req.body;
@@ -258,6 +228,13 @@ const updateTransaction = async (req, res) => {
 }
 
 const deleteTransaction = async (req, res) => {
+
+    if (req.workspace.type !== 'PERSONAL') {
+        return res.status(403).json({
+            error: 'Workspace này không cho sửa/xóa trực tiếp, vui lòng gửi yêu cầu!',
+        });
+    }
+
     try {
         const transaction = req.transaction;
 
